@@ -1,0 +1,28 @@
+{
+  "profile_name": "robotaxi_wa_v2",
+  "description": "25-byte robotaxi telemetry frame for the WA Tesla fleet. Multi-byte signals are big-endian. US units.",
+  "frame_bytes": 25,
+  "byte_order": "big",
+  "signals": [
+    {"name": "speed",             "byte_index": 0,  "length": 1, "scale": 1,       "offset": 0,     "unit": "mph"},
+    {"name": "battery_soc",       "byte_index": 1,  "length": 1, "scale": 0.5,     "offset": 0,     "unit": "%"},
+    {"name": "est_range",         "byte_index": 2,  "length": 2, "scale": 0.1,     "offset": 0,     "unit": "mi"},
+    {"name": "ambient_temp",      "byte_index": 4,  "length": 1, "scale": 0.5,     "offset": -40,   "unit": "°F"},
+    {"name": "drive_unit_temp",   "byte_index": 5,  "length": 1, "scale": 1,       "offset": -40,   "unit": "°F"},
+    {"name": "motor_speed",       "byte_index": 6,  "length": 2, "scale": 1,       "offset": 0,     "unit": "rpm"},
+    {"name": "motor_torque",      "byte_index": 8,  "length": 2, "scale": 0.1,     "offset": -1000, "unit": "Nm"},
+    {"name": "odometer",          "byte_index": 10, "length": 4, "scale": 0.1,     "offset": 0,     "unit": "mi"},
+    {"name": "latitude",          "byte_index": 14, "length": 4, "scale": 0.00001, "offset": -90,   "unit": "deg"},
+    {"name": "longitude",         "byte_index": 18, "length": 4, "scale": 0.00001, "offset": -180,  "unit": "deg"},
+    {"name": "tire_pressure_min", "byte_index": 22, "length": 1, "scale": 0.25,    "offset": 0,     "unit": "psi"},
+    {"name": "drive_state",       "byte_index": 23, "length": 1, "scale": 1,       "offset": 0,     "unit": "",
+     "labels": {"0": "parked", "1": "driving", "2": "charging"}},
+    {"name": "fault_code",        "byte_index": 24, "length": 1, "scale": 1,       "offset": 0,     "unit": "",
+     "labels": {"0": "none",
+                "1": "HV battery temperature high -> HV Battery / Drive Unit",
+                "2": "Tire pressure low -> Tire Replacement",
+                "3": "Camera needs calibration -> Camera / Sensor Calibration",
+                "4": "Charge port fault -> Charge Port / Charging Equipment",
+                "5": "Cabin heating fault -> HVAC / Thermal"}}
+  ]
+}

@@ -1,0 +1,62 @@
+"""Tests: python3 -m unittest test_decoder.py -v"""
+import unittest
+from pathlib import Path
+
+from decoder import decode_frame, encode_frame, load_profile
+
+HERE = Path(__file__).resolve().parent
+DEMO = load_profile(HERE / "profiles/demo_profile.json")
+ROBOTAXI = load_profile(HERE / "profiles/robotaxi_profile.json")
+
+
+class DecoderTests(unittest.TestCase):
+    def test_nextwork_demo_frame(self):
+        out = decode_frame("2D96", DEMO)
+        self.assertEqual(out["demo_speed"]["value"], 90)
+        self.assertEqual(out["demo_tank_level"]["value"], 75)
+
+    READING = {"speed": 13, "battery_soc": 39.5, "est_range": 74.1, "ambient_temp": 49.5,
+               "drive_unit_temp": 131, "motor_speed": 1684, "motor_torque": 184.2,
+               "odometer": 149747.1, "latitude": 47.79866, "longitude": -122.31546,
+               "tire_pressure_min": 42, "drive_state": 1, "fault_code": 0}
+
+    def test_robotaxi_round_trip(self):
+        decoded = decode_frame(encode_frame(self.READING, ROBOTAXI), ROBOTAXI)
+        for name, value in self.READING.items():
+            self.assertEqual(decoded[name]["value"], value)
+
+    def test_known_frame_from_fleet(self):
+        out = decode_frame("0D4F02E5B3AB06942E420016D97F00D2439A00580506A80100", ROBOTAXI)
+        self.assertEqual(out["battery_soc"]["value"], 39.5)
+        self.assertEqual(out["odometer"]["value"], 149747.1)
+        self.assertEqual(out["drive_state"]["label"], "driving")
+
+    def test_negative_torque_uses_offset(self):
+        reading = dict(self.READING, motor_torque=-42.5)  # regen braking
+        decoded = decode_frame(encode_frame(reading, ROBOTAXI), ROBOTAXI)
+        self.assertEqual(decoded["motor_torque"]["value"], -42.5)
+
+    def test_fault_label(self):
+        reading = dict(self.READING, fault_code=2)
+        decoded = decode_frame(encode_frame(reading, ROBOTAXI), ROBOTAXI)
+        self.assertIn("Tire pressure low", decoded["fault_code"]["label"])
+
+    def test_two_byte_signal(self):
+        frame = encode_frame(dict(self.READING, motor_speed=2861), ROBOTAXI)
+        self.assertEqual(frame[12:16], "0B2D")  # bytes 6-7; 2861 = 0x0B2D over two bytes
+
+    def test_rejects_bad_hex(self):
+        with self.assertRaises(ValueError):
+            decode_frame("ZZ" * 25, ROBOTAXI)
+
+    def test_rejects_short_frame(self):
+        with self.assertRaises(ValueError):
+            decode_frame("2D", DEMO)
+
+    def test_value_too_big_for_its_bytes(self):
+        with self.assertRaises(ValueError):
+            encode_frame(dict(self.READING, motor_speed=70000), ROBOTAXI)
+
+
+if __name__ == "__main__":
+    unittest.main()

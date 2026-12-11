@@ -1,0 +1,63 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Robotaxi telemetry (readable)",
+  "type": "object",
+  "required": ["schema_version", "profile", "data_note", "units", "vehicles", "readings"],
+  "properties": {
+    "schema_version": {"type": "string"},
+    "profile": {"type": "string"},
+    "data_note": {"type": "string"},
+    "units": {"type": "object", "additionalProperties": {"type": "string"}},
+    "vehicles": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["robotaxi_id", "dol_vehicle_id", "model", "model_year", "county", "city", "rated_range_mi", "rated_range_source", "home_location"],
+        "properties": {
+          "robotaxi_id": {"type": "string", "pattern": "^RTX-[0-9]{4}$"},
+          "dol_vehicle_id": {"type": "string"},
+          "vin_prefix": {"type": "string", "minLength": 10, "maxLength": 10},
+          "model": {"enum": ["Model 3", "Model Y", "Model S", "Model X"]},
+          "model_year": {"type": "integer", "minimum": 2008},
+          "county": {"type": "string"},
+          "city": {"type": "string"},
+          "rated_range_mi": {"type": "number", "exclusiveMinimum": 0},
+          "rated_range_source": {"type": "string"},
+          "home_location": {"type": "object", "required": ["lat", "lon"],
+            "properties": {"lat": {"type": "number"}, "lon": {"type": "number"}}}
+        }
+      }
+    },
+    "readings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["robotaxi_id", "timestamp", "signals"],
+        "properties": {
+          "robotaxi_id": {"type": "string", "pattern": "^RTX-[0-9]{4}$"},
+          "timestamp": {"type": "string", "format": "date-time"},
+          "signals": {
+            "type": "object",
+            "required": ["speed", "battery_soc", "est_range", "ambient_temp", "drive_unit_temp", "motor_speed", "motor_torque", "odometer", "latitude", "longitude", "tire_pressure_min", "drive_state", "fault_code"],
+            "additionalProperties": false,
+            "properties": {
+              "speed": {"type": "number", "minimum": 0, "maximum": 255},
+              "battery_soc": {"type": "number", "minimum": 0, "maximum": 100},
+              "est_range": {"type": "number", "minimum": 0},
+              "ambient_temp": {"type": "number", "minimum": -40, "maximum": 87.5},
+              "drive_unit_temp": {"type": "number", "minimum": -40, "maximum": 215},
+              "motor_speed": {"type": "integer", "minimum": 0, "maximum": 65535},
+              "motor_torque": {"type": "number", "minimum": -1000},
+              "odometer": {"type": "number", "minimum": 0},
+              "latitude": {"type": "number", "minimum": -90, "maximum": 90},
+              "longitude": {"type": "number", "minimum": -180, "maximum": 180},
+              "tire_pressure_min": {"type": "number", "minimum": 0, "maximum": 63.75},
+              "drive_state": {"enum": [0, 1, 2]},
+              "fault_code": {"enum": [0, 1, 2, 3, 4, 5]}
+            }
+          }
+        }
+      }
+    }
+  }
+}

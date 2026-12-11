@@ -1,0 +1,9 @@
+{
+  "profile_name": "nextwork_demo",
+  "description": "Same layout as the NextWork demo: byte 0 = speed, byte 1 = tank level. 2D96 should decode to 90 km/h and 75 %.",
+  "frame_bytes": 2,
+  "signals": [
+    {"name": "demo_speed", "byte_index": 0, "scale": 2, "offset": 0, "unit": "km/h"},
+    {"name": "demo_tank_level", "byte_index": 1, "scale": 0.5, "offset": 0, "unit": "%"}
+  ]
+}

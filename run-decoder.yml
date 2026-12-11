@@ -1,0 +1,39 @@
+name: Run telemetry decoder
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  decode:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install libraries
+        run: pip install -r requirements.txt
+
+      - name: Run the tests
+        run: python -m unittest test_decoder.py -v
+
+      - name: Build synthetic telemetry from EV_Data
+        run: python build_telemetry.py data/EV_Data.csv
+
+      - name: Decode the frames back to JSON
+        run: python decoder.py output/telemetry_frames.json
+
+      - name: Check the JSON against the schema
+        run: |
+          python -c "import json, jsonschema; jsonschema.validate(json.load(open('output/telemetry_readable.json')), json.load(open('telemetry.schema.json'))); print('schema valid')"
+
+      - name: Decode one sample frame
+        run: python decoder.py 0D4F02E5B3AB06942E420016D97F00D2439A00580506A80100 profiles/robotaxi_profile.json
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: telemetry-json
+          path: output/

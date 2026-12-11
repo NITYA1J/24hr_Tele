@@ -1,0 +1,140 @@
+"""Vehicle telemetry decoder (robotaxi edition).
+
+Same idea as the NextWork "Build a Vehicle Telemetry Decoder" project:
+the decoder logic never changes; a JSON *profile* says where each signal
+sits in the frame and how to turn its raw number into a real value.
+
+    real_value = raw_number * scale + offset
+
+One extension: a signal can span more than one byte ("length": 2),
+so values above 255 (like motor rpm) fit.
+
+Run it:
+    python3 decoder.py 2D96 profiles/demo_profile.json
+    python3 decoder.py <50-character frame> profiles/robotaxi_profile.json
+    python3 decoder.py output/telemetry_frames.json      (decodes a whole file to JSON)
+"""
+import json
+import sys
+from decimal import Decimal
+from pathlib import Path
+
+
+def _decimals(signal):
+    """How many decimal places a signal can really have (0.25 -> 2, 0.00001 -> 5)."""
+    places = [-Decimal(str(signal[k])).normalize().as_tuple().exponent for k in ("scale", "offset")]
+    return max(0, *places)
+
+
+def load_profile(path):
+    """Read a profile file and check it makes sense before using it."""
+    profile = json.loads(Path(path).read_text(encoding="utf-8"))
+    frame_bytes = profile.get("frame_bytes")
+    if not isinstance(frame_bytes, int) or frame_bytes < 1:
+        raise ValueError("profile needs a positive whole number for frame_bytes")
+    signals = profile.get("signals")
+    if not signals:
+        raise ValueError("profile needs at least one signal")
+    used = set()
+    for s in signals:
+        for key in ("name", "byte_index", "scale", "offset", "unit"):
+            if key not in s:
+                raise ValueError(f"signal {s.get('name', '?')} is missing '{key}'")
+        length = s.get("length", 1)
+        span = range(s["byte_index"], s["byte_index"] + length)
+        if span.stop > frame_bytes:
+            raise ValueError(f"signal {s['name']} runs past the end of the frame")
+        if used & set(span):
+            raise ValueError(f"signal {s['name']} overlaps another signal")
+        used |= set(span)
+    return profile
+
+
+def _to_bytes(hex_frame, profile):
+    """Turn '2D96' into [0x2D, 0x96], refusing anything malformed."""
+    clean = hex_frame.strip().replace(" ", "")
+    if len(clean) != profile["frame_bytes"] * 2:
+        raise ValueError(
+            f"frame has {len(clean)} hex characters, expected {profile['frame_bytes'] * 2}"
+        )
+    try:
+        return bytes.fromhex(clean)
+    except ValueError:
+        raise ValueError(f"'{hex_frame}' is not valid hex") from None
+
+
+def decode_frame(hex_frame, profile):
+    """Hex string in, dictionary of readable values out."""
+    data = _to_bytes(hex_frame, profile)
+    order = profile.get("byte_order", "big")
+    result = {}
+    for s in profile["signals"]:
+        start = s["byte_index"]
+        raw = int.from_bytes(data[start:start + s.get("length", 1)], order)
+        value = round(raw * s["scale"] + s["offset"], _decimals(s))
+        if value == int(value):
+            value = int(value)
+        reading = {"value": value, "unit": s["unit"]}
+        if "labels" in s:  # e.g. fault_code 2 -> "Tire pressure low"
+            reading["label"] = s["labels"].get(str(value), "unknown code")
+        result[s["name"]] = reading
+    return result
+
+
+def encode_frame(values, profile):
+    """The reverse: readable values in, hex string out (used to build test frames)."""
+    order = profile.get("byte_order", "big")
+    frame = bytearray(profile["frame_bytes"])
+    for s in profile["signals"]:
+        length = s.get("length", 1)
+        raw = round((values[s["name"]] - s["offset"]) / s["scale"])
+        max_raw = 256 ** length - 1
+        if not 0 <= raw <= max_raw:
+            raise ValueError(
+                f"{s['name']}={values[s['name']]} does not fit in {length} byte(s)"
+            )
+        frame[s["byte_index"]:s["byte_index"] + length] = raw.to_bytes(length, order)
+    return frame.hex().upper()
+
+
+def decode_file(frames_path, out_path=None):
+    """Decode every frame in a frames JSON file and save readable JSON."""
+    frames_path = Path(frames_path)
+    doc = json.loads(frames_path.read_text(encoding="utf-8"))
+    profile = load_profile(Path(__file__).resolve().parent / doc["profile_file"])
+    decoded, errors = [], []
+    for item in doc["frames"]:
+        try:
+            signals = decode_frame(item["frame"], profile)
+            decoded.append({
+                "robotaxi_id": item.get("robotaxi_id", item.get("vehicle_id")),
+                "timestamp": item["timestamp"],
+                "signals": signals,
+            })
+        except ValueError as exc:
+            errors.append({"frame": item.get("frame"), "error": str(exc)})
+    out = {
+        "profile": profile["profile_name"],
+        "data_note": doc.get("data_note"),
+        "record_count": len(decoded),
+        "errors": errors,
+        "records": decoded,
+    }
+    out_path = Path(out_path or frames_path.with_name("telemetry_decoded.json"))
+    out_path.write_text(json.dumps(out, indent=1, ensure_ascii=False), encoding="utf-8")
+    return out_path, len(decoded), len(errors)
+
+
+if __name__ == "__main__":
+    if len(sys.argv) == 3:
+        prof = load_profile(sys.argv[2])
+        for name, reading in decode_frame(sys.argv[1], prof).items():
+            parts = [str(reading["value"]), reading["unit"]]
+            if "label" in reading:
+                parts.append(f"({reading['label']})")
+            print(f"{name}: " + " ".join(p for p in parts if p))
+    elif len(sys.argv) == 2:
+        path, ok, bad = decode_file(sys.argv[1])
+        print(f"Decoded {ok} frames ({bad} rejected) -> {path}")
+    else:
+        print(__doc__)
